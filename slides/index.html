@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Stability Analysis of AdamW — Slides</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Charis+SIL:wght@400;700&family=Libre+Franklin:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  /* UT Austin brand: burnt orange + white primary; charcoal and accents used sparingly.
+     Serif headings: Charis SIL (web sub for GT Sectra), body: Libre Franklin (web sub for Benton Sans). */
+  :root{
+    --ut:#BF5700; --charcoal:#333F48; --ink:#333F48; --muted:#5d6a73; --stone:#D6D2C4; --slate:#9CADB7;
+    --navy:#005F86; --teal:#00A9B7; --leaf:#579D42; --sun:#F8971F;
+    --adamw:#34A853; --adamme:#4285F4;
+    --boxstone:#f4f2ec; --boxslate:#eef2f4; --boxleaf:#eff5eb;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#1f262b;overflow:hidden}
+  body{font-family:"Libre Franklin",Arial,sans-serif;color:var(--ink)}
+  #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform-origin:center center}
+  .slide{position:absolute;inset:0;background:#fff;padding:36px 56px 62px;display:none;flex-direction:column;overflow:hidden;font-size:20px}
+  .slide.active{display:flex}
+  .slide h2{font-family:"Charis SIL",Georgia,serif;font-weight:700;font-size:36px;margin:0 0 8px;color:var(--charcoal);
+            padding-bottom:10px;border-bottom:3px solid var(--ut)}
+  .kicker{font-size:14px;letter-spacing:1.6px;text-transform:uppercase;color:var(--ut);font-weight:700;margin-bottom:4px}
+  .sub{font-size:20px;color:var(--muted);margin:4px 0 14px}
+  .foot{position:absolute;left:0;right:0;bottom:0;height:46px;display:flex;align-items:center;justify-content:space-between;
+        padding:0 30px 0 56px;font-size:13px;color:var(--muted);background:#fff;border-top:4px solid var(--ut)}
+  .foot img{height:28px}
+  .foot .ft{display:flex;align-items:center;gap:22px}
+  p,li{font-size:20px;line-height:1.42}
+  ul{margin:6px 0;padding-left:24px} li{margin:5px 0}
+  .w{color:var(--adamw);font-weight:700} .me{color:var(--adamme);font-weight:700} .ut{color:var(--ut);font-weight:700}
+  .cols{display:flex;gap:34px;flex:1;min-height:0}
+  .col{flex:1;min-width:0;display:flex;flex-direction:column}
+  .box{border-radius:6px;padding:12px 18px;margin:8px 0}
+  .box.thm{background:var(--boxslate);border-left:5px solid var(--navy)}
+  .box.warn{background:var(--boxstone);border-left:5px solid var(--ut)}
+  .box.warm{background:var(--boxstone);border-left:5px solid var(--sun)}
+  .box.good{background:var(--boxleaf);border-left:5px solid var(--leaf)}
+  .box .lbl{font-size:14px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+  .box p{margin:4px 0}
+  .lbl-big{font-size:16px}
+  .lbl .from{text-transform:none;letter-spacing:0;font-size:20px;color:var(--charcoal);font-weight:700}
+  .lbl .katex{text-transform:none}
+  .exrow{display:flex;gap:22px;align-items:center;flex:1;min-height:0;margin:4px 0}
+  .extext{flex:0 0 330px;margin:0}
+  .extext p{font-size:18px;margin:3px 0}
+  .expanels{flex:1;display:flex;gap:10px;align-items:center;justify-content:space-between;height:100%;min-width:0}
+  .expanels img{height:100%;max-height:205px;min-width:0;object-fit:contain;flex:1 1 0}
+  figure{margin:0;display:flex;flex-direction:column;align-items:center;min-height:0}
+  figure img{flex:1 1 auto;min-height:0;width:100%;object-fit:contain}
+  figcaption{font-size:15px;color:var(--muted);margin-top:4px;text-align:left;line-height:1.35}
+  .big{font-size:24px}
+  .center{text-align:center}
+  .katex{font-size:1.05em}
+  .katex-display{margin:.45em 0}
+  /* title slide: burnt orange field with white type; wordmark in original colors on a white band */
+  .title-slide{background:var(--ut);color:#fff;justify-content:center;padding:40px 90px 170px}
+  .title-slide .kicker{color:#fff;opacity:.9}
+  .title-slide h1{font-family:"Charis SIL",Georgia,serif;font-size:50px;line-height:1.16;margin:0 0 28px;max-width:1080px}
+  .authors{font-size:20px;margin:0 0 4px;opacity:.95}
+  .affil{font-size:16px;margin:0 0 22px;opacity:.9}
+  .meta{font-size:20px;line-height:1.7}
+  .meta a{color:#fff;text-decoration:none;border-bottom:1px solid #fff}
+  .presenter{margin-top:30px;padding:14px 26px;border-left:6px solid #fff;background:rgba(0,0,0,.14);display:inline-block;font-size:24px}
+  .presenter b{font-size:34px;font-family:"Charis SIL",Georgia,serif}
+  .title-band{position:absolute;left:0;right:0;bottom:0;height:130px;background:#fff;display:flex;align-items:center;
+              justify-content:space-between;padding:0 64px 0 90px;color:var(--charcoal);font-size:18px}
+  .title-band img{height:78px}
+  .thanks-slide h1{font-size:72px;margin-bottom:6px}
+  .thanks-q{font-family:"Charis SIL",Georgia,serif;font-size:32px;margin:0 0 30px;opacity:.95}
+  /* nav */
+  #nav{position:fixed;top:8px;right:10px;color:#bbb;font:13px Arial;z-index:5;user-select:none;opacity:.25;transition:opacity .2s}
+  #nav:hover{opacity:1}
+  #nav button{background:#444;color:#eee;border:0;border-radius:4px;padding:4px 10px;margin-left:4px;cursor:pointer}
+  /* slide 2: animated hook */
+  .hook-sub{font-size:22px;color:var(--ink);margin:6px 0 12px;line-height:1.35;white-space:nowrap}
+  .hook-row{display:flex;gap:18px;height:330px}
+  .hook-panel{flex:1;display:flex;flex-direction:column;min-width:0}
+  .hook-title{font-size:16px;font-weight:700;color:var(--muted);margin:0 0 2px 60px}
+  .hook-plot{position:relative;flex:1}
+  .hook-plot canvas{position:absolute;inset:0;width:100%;height:100%}
+  .hlab{position:absolute;font-size:15px;color:#6b6b6b;white-space:nowrap;background:rgba(255,255,255,.85);padding:0 4px;pointer-events:none}
+  .axl{position:absolute;font-size:17px;color:var(--ink);white-space:nowrap}
+  .axl-x{left:calc(50% + 28px);bottom:0;transform:translateX(-50%)}
+  .axl-y{left:12px;top:44%;transform:translate(-50%,-50%) rotate(-90deg)}
+  .hook-ctrl{display:flex;align-items:center;gap:8px;margin:8px 0 0 60px;font-size:15px;color:var(--muted)}
+  .hook-ctrl button{border:1px solid var(--stone);background:#fff;color:var(--charcoal);border-radius:4px;padding:2px 9px;font-size:14px;cursor:pointer}
+  .hook-ctrl button.on{background:var(--charcoal);color:#fff;border-color:var(--charcoal)}
+  .hook-ctrl .spd{margin-left:8px}
+  .hk-n{margin-left:14px;font-variant-numeric:tabular-nums;color:var(--charcoal);min-width:190px}
+  .hk-leg{margin-left:auto;font-size:15px}
+  .hk-leg i{display:inline-block;vertical-align:middle;margin-right:5px;font-style:normal}
+  .lg-start{width:10px;height:10px;border-radius:50%;background:#000}
+  .lg-star{color:#EA4335;font-size:18px;line-height:1}
+  .lg-ref{width:22px;border-top:2.5px dashed rgba(128,128,128,.6)}
+  .hook-cap{font-size:20px;color:var(--ink);margin:8px 0 0 60px}
+  .hook-q{display:flex;gap:30px;margin:12px 0 0 60px}
+  .drag-hint{position:absolute;right:4px;bottom:2px;font-size:12px;color:#9aa0a6;pointer-events:none}
+  #hookR canvas{cursor:grab}
+  .hook-q .step span:last-child{font-size:19px}
+  /* slide 3: three f vs F examples */
+  .objex-row{display:flex;gap:22px;flex:1;min-height:0;margin-top:8px}
+  .objex{flex:1;display:flex;flex-direction:column;min-width:0}
+  .objex-t{font-size:16px;font-weight:700;color:var(--charcoal);margin-left:44px}
+  .objex-p{position:relative;flex:1;min-height:0}
+  .objex-p canvas{position:absolute;inset:0;width:100%;height:100%}
+  .objex p{font-size:15px;line-height:1.3;color:var(--muted);margin:2px 0 0 44px}
+  .objex-leg{display:flex;gap:22px;align-items:center;font-size:15px;color:var(--charcoal);margin:6px 0 0 44px}
+  .objex-leg i{display:inline-block;vertical-align:middle;margin-right:6px;font-style:normal}
+  .lg-f{width:24px;border-top:3px solid #FBBC05}
+  .lg-F{width:24px;border-top:3px dashed #4285F4}
+  .lg-o{width:11px;height:11px;border-radius:50%;border:2.5px solid #FBBC05;background:#fff}
+  .lg-h{width:18px;height:13px;border:1px solid rgba(128,128,128,.6);background:repeating-linear-gradient(135deg,rgba(128,128,128,.6) 0 1px,transparent 1px 5px)}
+  .objex-par{margin-left:auto;color:var(--muted)}
+  /* interactive */
+  .slider-row{display:flex;align-items:center;gap:12px;font-size:18px;margin:6px 0 2px}
+  .slider-row input{flex:1;accent-color:var(--ut)}
+  .readout{font-size:17px;line-height:1.5;display:grid;grid-template-columns:auto auto;gap:2px 18px;margin-top:6px}
+  .status{font-weight:700;font-size:18px;padding:6px 12px;border-radius:6px;text-align:center;margin-top:8px}
+  .rule{display:flex;gap:16px}
+  .rule .box{flex:1;margin:4px 0}
+  .tri{display:flex;gap:12px;margin:6px 0}
+  .tri > div{flex:1;border-radius:6px;padding:10px 12px;font-size:17px;line-height:1.35;background:#fff;border-top:4px solid var(--slate)}
+  .tri b{font-size:17px}
+  .step{display:flex;align-items:center;gap:10px}
+  .num{flex:none;width:30px;height:30px;border-radius:50%;background:var(--ut);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:17px}
+  @media print{
+    @page{size:1280px 720px;margin:0}
+    html,body{background:#fff;overflow:visible;height:auto}
+    #stage{position:static;transform:none!important;width:1280px;height:auto}
+    .slide{position:relative;display:flex!important;width:1280px;height:720px;page-break-after:always;break-after:page;
+           -webkit-print-color-adjust:exact;print-color-adjust:exact}
+    #nav{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+
+<!-- 1. Title -->
+<section class="slide title-slide">
+  <h1>A Stability Analysis of AdamW:<br>Unstable Equilibria and Non&#8209;Convergence</h1>
+  <p class="authors">Baiyu Su &nbsp;·&nbsp; Lizhang Chen &nbsp;·&nbsp; Qiang Liu</p>
+  <p class="affil">The University of Texas at Austin</p>
+  <div class="meta">Paper: <a href="https://arxiv.org/abs/2611.11526" target="_blank">arxiv.org/abs/2611.11526</a></div>
+  <div><div class="presenter">Presented by <b>Qiang Liu</b>, UT Austin</div></div>
+  <div class="title-band"><span>NeurIPS 2026</span><img src="figs/ut_austin_logo.png" alt="The University of Texas at Austin"></div>
+</section>
+
+<!-- 2. Hook -->
+<section class="slide" id="hook">
+  <div class="kicker">Motivation</div>
+  <h2>The AdamW you use may not converge</h2>
+  <p class="sub hook-sub">1-D objective, exact gradients, PyTorch's default $\beta=(0.9,\,0.999)$: <b>AdamW circles a strict local minimum forever.</b></p>
+  <div class="hook-row">
+    <div class="hook-panel" style="flex:0.82">
+      <div class="hook-title">Objective $f$, implicit $F$</div>
+      <div class="hook-plot" id="hookO"><canvas></canvas>
+        <span class="axl axl-x">$x$</span>
+      </div>
+    </div>
+    <div class="hook-panel" style="flex:1.15">
+      <div class="hook-title">Trajectory $x_n$ over iterations</div>
+      <div class="hook-plot" id="hookL"><canvas></canvas>
+        <span class="hlab" data-x="24000" data-y="1.185" style="transform:translate(-50%,-50%)">outside the box $|x|\le 1/\lambda$</span>
+        <span class="hlab" data-x="7000" data-y="0.986" style="transform:translate(-50%,0)">fixed point $x_*=0.99$</span>
+        <span class="axl axl-x">iteration $n$</span><span class="axl axl-y">$x_n$</span>
+      </div>
+    </div>
+    <div class="hook-panel" style="flex:1.03">
+      <div class="hook-title">Phase space $(x_n,\,m_n,\,h_n)$, $h=\sqrt{v}$</div>
+      <div class="hook-plot" id="hookR"><canvas></canvas><span class="drag-hint">drag to rotate</span></div>
+    </div>
+  </div>
+  <div class="hook-ctrl">
+    <button id="hkPlay" title="Play / pause">❚❚</button><button id="hkRestart" title="Restart">↺</button>
+    <span class="spd">speed <button data-s="1000">½×</button><button data-s="2500" class="on">1×</button><button data-s="8000">3×</button></span>
+    <span id="hkN" class="hk-n"></span>
+    <span class="hk-leg"><i class="lg-start"></i>start $x_0=0.95$ &nbsp; <i class="lg-star">★</i>strict local min of $F$ &nbsp; <i class="lg-ref"></i>$x_*$</span>
+  </div>
+  <p class="hook-cap">$f(x)=20(x-0.99)^4-0.6(x-0.99)^2-0.099(x-0.99)+0.018,\quad \eta=0.01,\ \lambda=1,\ e=10^{-3}$</p>
+  <div class="hook-q">
+    <div class="step"><span class="num">1</span><span>What does AdamW actually optimize?</span></div>
+    <div class="step"><span class="num">2</span><span>When are its solutions stable?</span></div>
+    <div class="step"><span class="num">3</span><span>Can we fix the dynamics?</span></div>
+  </div>
+  <div class="foot"><span>Su, Chen, Liu · A Stability Analysis of AdamW · NeurIPS 2026</span><span class="ft"><span class="pg"></span><img src="figs/ut_austin_logo.png" alt="UT Austin"></span></div>
+</section>
+
+<!-- 3. Implicit objective -->
+<section class="slide">
+  <div class="kicker">Q1 · What does AdamW optimize?</div>
+  <h2>AdamW admits an implicit objective</h2>
+  <div class="cols" style="flex:none">
+    <div class="col">
+      <p style="margin:0 0 2px">Update: $\;x \leftarrow x-\eta\Big(\dfrac{\hat m}{\sqrt{\hat v}+e}+\lambda x\Big)$. At a fixed point $m=\nabla f(x),\ v=\nabla f(x)^{\odot 2}$, so</p>
+      $$\frac{\nabla f(x)}{|\nabla f(x)|+e}+\lambda x=0 .$$
+      <p style="font-size:18px;color:var(--muted);margin:0">Fixed points do <b>not</b> match $\nabla f=0$: they depend on the weight decay $\lambda$.</p>
+    </div>
+    <div class="col">
+      <div class="box thm" style="margin-top:0">
+        <div class="lbl">Theorem 3.1 · implicit objective</div>
+        <p style="margin:0">$x$ is a fixed point of AdamW $\iff$ $x$ is a stationary point of</p>
+        $$\min_{\|x\|_\infty\le 1/\lambda}\; F(x)=f(x)+\frac{e}{\lambda}\sum_i \phi(\lambda x_i),$$
+        $$\phi(u)=-|u|-\log(1-|u|)\quad\text{(a barrier for the box).}$$
+      </div>
+    </div>
+  </div>
+  <div class="objex-row">
+    <div class="objex"><div class="objex-t">(a) Minimum inside the box</div><div class="objex-p" id="ox1"><canvas></canvas></div>
+      <p>$f=(x-0.5)^2$: $F$ acts like weight decay, so its minimum moves slightly toward $0$.</p></div>
+    <div class="objex"><div class="objex-t">(b) $f$ keeps decreasing</div><div class="objex-p" id="ox2"><canvas></canvas></div>
+      <p>$f=-x$ has no minimum, but $F$ does: the barrier holds it at $x=\tfrac{1}{1+e}$.</p></div>
+    <div class="objex"><div class="objex-t">(c) Minimum outside the box</div><div class="objex-p" id="ox3"><canvas></canvas></div>
+      <p>$f=(x+0.5)^2(x-1.5)^2$: $F$ keeps the minimum near $-0.5$ and gains one at the barrier.</p></div>
+  </div>
+  <div class="objex-leg"><span><i class="lg-f"></i>objective $f$</span><span><i class="lg-F"></i>implicit objective $F$</span>
+    <span><i class="lg-star">★</i>strict local min of $F$</span><span><i class="lg-o"></i>minimum of $f$</span><span><i class="lg-h"></i>infeasible $|x|&gt;1/\lambda$</span>
+    <span class="objex-par">$\lambda=1,\ e=0.1$</span></div>
+  <div class="foot"><span>Su, Chen, Liu · A Stability Analysis of AdamW · NeurIPS 2026</span><span class="ft"><span class="pg"></span><img src="figs/ut_austin_logo.png" alt="UT Austin"></span></div>
+</section>
+
+<!-- 4. Continuous time + Hurwitz -->
+<section class="slide">
+  <div class="kicker">Q2 · When are AdamW's solutions stable?</div>
+  <h2>Continuous time: no step size, one eigenvalue test</h2>
+  <div class="cols">
+    <div class="col">
+      <p style="margin:0">Take the small-step limit of AdamW, an ODE:</p>
+      $$\dot x=-\frac{m}{h+e}-\lambda x,\quad \dot m=a\big(\nabla f(x)-m\big),\quad \dot v=b\big(\nabla f(x)^{\odot 2}-v\big)$$
+      <p style="margin:0 0 4px;font-size:18px;color:var(--muted)">AdamW is its semi-implicit Euler step with $\eta=\Delta t,\ \beta_1=1-a\Delta t,\ \beta_2=1-b\Delta t$.</p>
+      <div class="box good">
+        <div class="lbl">Why continuous time</div>
+        <ul style="margin:0">
+          <li>No learning rate: no edge of stability, no $\eta<2/L$ ceiling</li>
+          <li>Equilibria = AdamW fixed points; stability carries over for small $\eta$</li>
+          <li>A setting <i>favorable</i> to convergence, so any instability comes from the <b>update rule itself</b></li>
+        </ul>
+      </div>
+    </div>
+    <div class="col">
+      <div class="box thm" style="margin-top:0">
+        <div class="lbl">Hurwitz test (Lyapunov's indirect method)</div>
+        <p>Stack the state as $z=[x,\,m,\,h]\in\mathbb{R}^{3d}$ with $h=\sqrt{v}$, so the ODE is $\dot z=T(z)$, with equilibria $T(z_*)=0$.</p>
+        <p>Let $s$ range over the eigenvalues of the Jacobian $J(z_*)=\partial T/\partial z\,\big|_{z_*}$.</p>
+        <div class="rule">
+          <div class="box good" style="padding:8px 12px"><p style="font-size:18px">all $\operatorname{Re} s<0$<br>$\Rightarrow$ <b>asymptotically stable</b></p></div>
+          <div class="box warn" style="padding:8px 12px"><p style="font-size:18px">some $\operatorname{Re} s>0$<br>$\Rightarrow$ <b>unstable</b></p></div>
+        </div>
+      </div>
+      <svg viewBox="0 0 520 150" style="width:100%;height:150px">
+        <rect x="20" y="10" width="240" height="130" fill="#eff5eb"/>
+        <rect x="260" y="10" width="240" height="130" fill="#f4f2ec"/>
+        <line x1="20" y1="75" x2="500" y2="75" stroke="#999"/>
+        <line x1="260" y1="10" x2="260" y2="140" stroke="#333" stroke-width="2"/>
+        <text x="140" y="32" text-anchor="middle" font-size="15" fill="#579D42" font-weight="700">stable</text>
+        <text x="380" y="32" text-anchor="middle" font-size="15" fill="#BF5700" font-weight="700">unstable</text>
+        <text x="492" y="92" text-anchor="end" font-size="13" fill="#666">Re s</text>
+        <text x="266" y="134" font-size="13" fill="#666">Im s</text>
+        <circle cx="120" cy="75" r="6" fill="#333F48"/><circle cx="210" cy="45" r="6" fill="#333F48"/><circle cx="210" cy="105" r="6" fill="#333F48"/>
+        <path d="M210 45 C 240 40, 270 38, 300 44" stroke="#BF5700" stroke-width="2" fill="none" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#BF5700"/></marker></defs>
+        <text x="318" y="52" font-size="13" fill="#BF5700">complex pair crosses</text>
+      </svg>
+      <p style="margin:2px 0 0">In 1-D, $\det(sI-J)=s^3+\alpha_2 s^2+\alpha_1 s+\alpha_0$, and <b>Routh–Hurwitz</b> gives:</p>
+      $$\text{stable}\iff \alpha_2,\alpha_1,\alpha_0>0\ \text{ and }\ \alpha_2\alpha_1>\alpha_0 .$$
+    </div>
+  </div>
+  <div class="foot"><span>Su, Chen, Liu · A Stability Analysis of AdamW · NeurIPS 2026</span><span class="ft"><span class="pg"></span><img src="figs/ut_austin_logo.png" alt="UT Austin"></span></div>
+</section>
+
+<!-- 5. 1D theorem + interactive -->
+<section class="slide">
+  <div class="kicker">Main result · 1-D stability</div>
+  <h2>Local minima of $F$ can be unstable</h2>
+  <div class="cols">
+    <div class="col" style="flex:1.05">
+      <div class="box thm" style="margin-top:0">
+        <div class="lbl lbl-big">Corollary 4.2 · <span class="from">from $\alpha_0&gt;0$</span></div>
+        <p>Hurwitz stable $\Rightarrow$ $F''(x_*)>0$: every stable equilibrium is a strict local minimum of $F$.</p>
+      </div>
+      <div class="box thm">
+        <div class="lbl lbl-big">Proposition 4.3 · <span class="from">from $\alpha_2\alpha_1&gt;\alpha_0$</span></div>
+        <p>Hurwitz stable $\iff F''(x_*)>0$ <b>and</b></p>
+        $$\big(a(a+\lambda)-b(b+\lambda)|\lambda x_*|\big)\,f''(x_*)>-\frac{eC}{1-|\lambda x_*|},$$
+        <p style="font-size:17px;color:var(--muted)">with $C=(a+b+\lambda)(ab+a\lambda+b\lambda)-ab\lambda>0$: <span style="color:#EA4335;font-weight:700">an extra bound on the curvature of $f$</span>.</p>
+      </div>
+      <div class="box warn">
+        <p class="center big" style="margin:2px 0">Stable equilibria of AdamW $\;\subsetneq\;$ local minima of $F$</p>
+      </div>
+    </div>
+    <div class="col">
+      <div style="font-size:17px;color:var(--muted);margin-bottom:2px">Eigenvalues as $f''(x_*)$ sweeps down (quartic: $a=10,\ b=1,\ \lambda=1,\ e=10^{-3},\ x_*=0.99$)</div>
+      <svg id="rl" viewBox="0 0 520 300" style="width:100%;height:300px"></svg>
+      <div class="slider-row"><span>$f''(x_*)$</span><input id="hs" type="range" min="-1.2" max="0" step="0.001" value="0" tabindex="-1" style="pointer-events:none"><span id="hv" style="width:64px;text-align:right"></span></div>
+      <div style="position:relative;height:16px;margin:0 72px 0 62px;font-size:12px;color:var(--muted)">
+        <span style="position:absolute;left:0%;transform:translateX(-50%)">example (−1.2)</span>
+        <span style="position:absolute;left:81.33%;transform:translateX(-50%);color:var(--ut);white-space:nowrap">▲ threshold −0.224</span>
+      </div>
+      <div class="readout" id="ro"></div>
+      <div class="status" id="st"></div>
+    </div>
+  </div>
+  <div class="foot"><span>Su, Chen, Liu · A Stability Analysis of AdamW · NeurIPS 2026</span><span class="ft"><span class="pg"></span><img src="figs/ut_austin_logo.png" alt="UT Austin"></span></div>
+</section>
+
+<!-- 6. When does it bite -->
+<section class="slide">
+  <div class="kicker">Main result · interpretation</div>
+  <h2>The extra bound comes from momentum mismatch</h2>
+  <div class="cols">
+    <div class="col" style="flex:1.45">
+      <figure style="flex:1"><img src="figs/venn_continuous.svg" alt="Venn diagram: stationary points of F, strict local minima of F, and stable equilibria of the AdamW ODE">
+        <figcaption>Hatched: strict local minima of $F$ that <span class="w">AdamW</span> cannot hold.</figcaption></figure>
+      <div class="box good" style="margin-top:10px">
+        <div class="lbl">The extra condition vanishes when</div>
+        <ul style="margin:2px 0 0">
+          <li><b>Adam</b> ($\lambda\to0$, so $F=f$): &nbsp;stable $\iff f''(x_*)&gt;0$</li>
+          <li><b>Equal momenta</b> ($\beta_1=\beta_2$): &nbsp;stable $\iff F''(x_*)&gt;0$ <span style="color:var(--muted);font-size:16px">(Cor. A.11)</span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="col">
+      <figure><img src="figs/fig4_constraint.svg" style="height:230px" alt="Bound on f'' versus x*">
+        <figcaption>The bound on $f''(x_*)$ flips direction with $|x_*|$ ($a=1,\ b=10$).</figcaption></figure>
+      <div class="box warm">
+        <p><b>$\beta_2&lt;\beta_1$</b> ($a&lt;b$): an <b>upper</b> bound. Even a convex quadratic can fail.</p>
+      </div>
+      <div class="box warn">
+        <p><b>$\beta_2>\beta_1$</b> ($a>b$, the common choice): a <b>lower</b> bound. Fails only for non-convex $f$.</p>
+      </div>
+      <p class="center" style="font-style:italic;margin-top:4px">AdamW is a faithful but <b>selective</b> optimizer of $F$.</p>
+    </div>
+  </div>
+  <div class="foot"><span>Su, Chen, Liu · A Stability Analysis of AdamW · NeurIPS 2026</span><span class="ft"><span class="pg"></span><img src="figs/ut_austin_logo.png" alt="UT Austin"></span></div>
+</section>
+
+<!-- 7. Examples -->
+<section class="slide">
+  <div class="kicker">Main result · explicit counterexamples</div>
+  <h2>Non-convergence in one dimension</h2>
+  <div class="exrow">
+    <div class="box warm extext">
+      <div class="lbl">Example 1 · $\beta_1=0.99&gt;\beta_2=0.9$</div>
+      <p>$f(x)=(x-0.5)^2$, $\lambda=1$, $e=10^{-2}$.</p>
+      <p>Stability needs $f''(x_*)&lt;0.091$, but $f''=2$.</p>
+      <p><b>Unstable even though $f$ is convex.</b></p>
+    </div>
+    <div class="expanels">
+      <img src="figs/fig1_panels_objective.svg" alt="objective f"><img src="figs/fig1_panels_implicit.svg" alt="implicit objective F"><img src="figs/fig1_panels_discrete.svg" alt="discrete AdamW trajectory">
+    </div>
+  </div>
+  <div class="exrow">
+    <div class="box warn extext">
+      <div class="lbl">Example 2 · $\beta_1=0.9&lt;\beta_2=0.99$ (common)</div>
+      <p>The quartic at $x_*=0.99$: $f''(x_*)\approx-1.20&lt;-0.22$,</p>
+      <p>yet $F''(x_*)=8.8&gt;0$.</p>
+      <p><b>A bounded limit cycle, not convergence.</b></p>
+    </div>
+    <div class="expanels">
+      <img src="figs/fig2_panels_b_implicit.svg" alt="implicit objective F"><img src="figs/fig2_panels_c_discrete.svg" alt="discrete AdamW trajectory"><img src="figs/fig2_panels_e_phase.svg" alt="3-D limit cycle">
+    </div>
+  </div>
+  <div class="foot"><span>Su, Chen, Liu · A Stability Analysis of AdamW · NeurIPS 2026</span><span class="ft"><span class="pg"></span><img src="figs/ut_austin_logo.png" alt="UT Austin"></span></div>
+</section>
+
+<!-- 9. AdamMe -->
+<section class="slide">
+  <div class="kicker">Q3 · A fix</div>
+  <h2>AdamMe: same objective, provably convergent</h2>
+  <div class="cols">
+    <div class="col" style="flex:1.1">
+      <div class="box thm" style="margin-top:0">
+        <p><span class="w">AdamW</span>$\quad x\leftarrow x-\eta\Big(\dfrac{\hat m}{\sqrt{\hat v}+e}+\lambda x\Big)$</p>
+        <p><span class="me">AdamMe</span>$\quad x\leftarrow x-\eta\Big(\dfrac{\hat m}{\sqrt{\hat v}+e}+\lambda\,\colorbox{#dbe7fd}{$\dfrac{|\hat m|+e}{\sqrt{\hat v}+e}$}\odot x\Big)$</p>
+        <p style="font-size:17px;color:var(--muted)">Rescale weight decay like the gradient step. At a fixed point $|m_*|=\sqrt{v_*}$, so the new factor equals $1$.</p>
+      </div>
+      <div class="box good">
+        <div class="lbl">Proposition 4.7 · same fixed points</div>
+        <p>AdamMe's equilibria = AdamW's fixed points, so it has <b>the same implicit objective $F$</b>.</p>
+      </div>
+      <div class="box good">
+        <div class="lbl">Theorem 4.8 · Lyapunov convergence ($b\le4a$)</div>
+        $$V=\underbrace{F(x)}_{\text{implicit objective}}+\frac1a\sum_i\frac{I_i(x_i,m_i)}{\sqrt{v_i}+e},\qquad \dot V\le0 .$$
+        <p style="font-size:18px">The box $\lambda|x_i|<1$ is invariant, and every bounded trajectory approaches the equilibrium set.</p>
+      </div>
+    </div>
+    <div class="col">
+      <figure style="flex:1"><img src="figs/phase_lyapunov.svg" alt="phase portrait and Lyapunov function">
+        <figcaption>Left: from the same start, <span class="w">AdamW</span> cycles and <span class="me">AdamMe</span> converges to $x_*$ (★). Right: <span class="me">AdamMe</span>'s $V$ decreases monotonically; along <span class="w">AdamW</span> it does not.</figcaption></figure>
+      <div class="box thm" style="margin-top:4px">
+        <p style="font-size:18px"><b>Here $b\le4a$ means $1-\beta_2\le4(1-\beta_1)$</b>, which covers PyTorch's default $(0.9,0.999)$.</p>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Su, Chen, Liu · A Stability Analysis of AdamW · NeurIPS 2026</span><span class="ft"><span class="pg"></span><img src="figs/ut_austin_logo.png" alt="UT Austin"></span></div>
+</section>
+
+<!-- 10. AdamMe in practice + takeaways -->
+<section class="slide">
+  <div class="kicker">Q3 · A fix, in practice</div>
+  <h2>AdamMe stays stable and trains as well</h2>
+  <div class="cols" style="flex:none;height:330px">
+    <div class="col" style="flex:1.15">
+      <figure style="flex:1"><img src="figs/beta_maps.svg" alt="spectral radius maps over beta1, beta2">
+        <figcaption>Discrete stability over $(\beta_1,\beta_2)$ on the quartic, $\eta=0.01$. <span class="w">AdamW</span> is unstable on 57% of the grid (default: $\rho=1.065$). <span class="me">AdamMe</span> is unstable on 0%.</figcaption></figure>
+    </div>
+    <div class="col">
+      <figure style="flex:1"><img src="figs/gpt2_val_loss.svg" alt="GPT-2 small validation loss">
+        <figcaption>GPT-2 Small (124M): <span class="me">AdamMe</span> tracks <span class="w">AdamW</span> and ends lower (val. loss $3.317$ vs. $3.355$).</figcaption></figure>
+    </div>
+  </div>
+  <div class="box good" style="margin:10px 0 6px;padding:8px 18px">
+    <p style="font-size:19px"><b>Discrete time (Prop. A.7):</b> for small constant $\eta$ and $\sqrt{\beta_2}>\beta_1/(2-\beta_1)$, AdamMe has $\frac1T\sum_{k&lt;T}\|\nabla F(x_k)\|^2=O(1/T)$.</p>
+  </div>
+  <div class="box" style="background:var(--charcoal);color:#fff;margin-top:4px">
+    <p style="margin:2px 0"><span style="color:#F8971F;font-weight:700">Take-home.</span> AdamW's fixed points are exactly the stationary points of an implicit objective $F$, but its dynamics need not reach them: with $\beta_1\neq\beta_2$, strict local minima of $F$ can be unstable. <b>The fix belongs in the dynamics, not the objective.</b></p>
+  </div>
+  <div class="foot"><span>Su, Chen, Liu · A Stability Analysis of AdamW · NeurIPS 2026</span><span class="ft"><span class="pg"></span><img src="figs/ut_austin_logo.png" alt="UT Austin"></span></div>
+</section>
+
+<!-- 10. Thank you -->
+<section class="slide title-slide thanks-slide">
+  <h1>Thank you!</h1>
+  <p class="thanks-q">Questions?</p>
+  <div class="meta">Paper: <a href="https://arxiv.org/abs/2611.11526" target="_blank">arxiv.org/abs/2611.11526</a></div>
+  <p class="authors" style="margin-top:14px">Baiyu Su &nbsp;·&nbsp; Lizhang Chen &nbsp;·&nbsp; Qiang Liu</p>
+  <p class="affil">The University of Texas at Austin</p>
+  <div class="title-band"><span>NeurIPS 2026</span><img src="figs/ut_austin_logo.png" alt="The University of Texas at Austin"></div>
+</section>
+
+</div>
+<div id="nav"><span id="cnt"></span><button id="prev">‹</button><button id="next">›</button></div>
+
+<script>
+(function(){
+  const slides=[...document.querySelectorAll('.slide')];
+  let i=0;
+  const h=location.hash.match(/^#(\d+)$/); if(h) i=Math.min(slides.length-1,Math.max(0,+h[1]-1));
+  slides.forEach((s,k)=>{const p=s.querySelector('.pg'); if(p) p.textContent=(k+1)+' / '+slides.length;});
+  function show(n){i=Math.max(0,Math.min(slides.length-1,n));slides.forEach((s,k)=>s.classList.toggle('active',k===i));
+    document.getElementById('cnt').textContent=(i+1)+' / '+slides.length; history.replaceState(null,'','#'+(i+1));
+    document.dispatchEvent(new CustomEvent('slidechange',{detail:slides[i]}));}
+  function fit(){const s=Math.min(innerWidth/1280,innerHeight/720);document.getElementById('stage').style.transform='translate(-50%,-50%) scale('+s+')';}
+  addEventListener('resize',fit); fit(); show(i);
+  addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT') return;
+    if(['ArrowRight','PageDown',' ','Enter'].includes(e.key)){e.preventDefault();show(i+1);}
+    if(['ArrowLeft','PageUp','Backspace'].includes(e.key)){e.preventDefault();show(i-1);}
+    if(e.key==='Home')show(0); if(e.key==='End')show(slides.length-1);
+    if(e.key==='f'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();}});
+  document.getElementById('prev').onclick=()=>show(i-1);
+  document.getElementById('next').onclick=()=>show(i+1);
+})();
+
+// ---- Interactive eigenvalue plot (1-D AdamW ODE, quartic parameters) ----
+// a=10, b=1, lambda=1, e=1e-3, x*=0.99  =>  hbar=0.1, F''=f''+10
+// alpha2=12, alpha1=21+90.1 f'', alpha0=f''+10   (paper Sec. 4.1 cubic)
+function cubicRoots(c2,c1,c0){ // Durand–Kerner on s^3+c2 s^2+c1 s+c0
+  const C=(re,im)=>({re,im}), add=(p,q)=>C(p.re+q.re,p.im+q.im), sub=(p,q)=>C(p.re-q.re,p.im-q.im),
+        mul=(p,q)=>C(p.re*q.re-p.im*q.im,p.re*q.im+p.im*q.re),
+        div=(p,q)=>{const d=q.re*q.re+q.im*q.im;return C((p.re*q.re+p.im*q.im)/d,(p.im*q.re-p.re*q.im)/d)};
+  const P=z=>add(mul(add(mul(add(z,C(c2,0)),z),C(c1,0)),z),C(c0,0));
+  let r=[C(1,0),C(.4,.9),mul(C(.4,.9),C(.4,.9))];
+  for(let it=0;it<400;it++){ r=r.map((z,k)=>{let d=C(1,0);r.forEach((w,j)=>{if(j!==k)d=mul(d,sub(z,w));});return sub(z,div(P(z),d));}); }
+  return r.map(z=>({re:z.re,im:Math.abs(z.im)<1e-9?0:z.im}));
+}
+function initRL(){
+  const svg=document.getElementById('rl'), ns='http://www.w3.org/2000/svg';
+  const W=520,H=300,x0=40,x1=505,y0=12,y1=270, reMin=-2.5,reMax=2.0, imMax=1.6;
+  const X=re=>x0+(re-reMin)/(reMax-reMin)*(x1-x0), Y=im=>(y0+y1)/2-im/imMax*(y1-y0)/2;
+  const el=(t,a,txt)=>{const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!==undefined)e.textContent=txt;svg.appendChild(e);return e;};
+  el('rect',{x:x0,y:y0,width:X(0)-x0,height:y1-y0,fill:'#eff5eb'});
+  el('rect',{x:X(0),y:y0,width:x1-X(0),height:y1-y0,fill:'#f4f2ec'});
+  for(let g=-2;g<=2;g++){ el('line',{x1:X(g),y1:y0,x2:X(g),y2:y1,stroke:'#fff','stroke-width':1}); el('text',{x:X(g),y:y1+16,'text-anchor':'middle','font-size':12,fill:'#777'},g); }
+  [-1,1].forEach(g=>{el('line',{x1:x0,y1:Y(g),x2:x1,y2:Y(g),stroke:'#fff'});el('text',{x:x0-6,y:Y(g)+4,'text-anchor':'end','font-size':12,fill:'#777'},g+'i');});
+  el('line',{x1:x0,y1:Y(0),x2:x1,y2:Y(0),stroke:'#999'});
+  el('line',{x1:X(0),y1:y0,x2:X(0),y2:y1,stroke:'#333','stroke-width':2});
+  el('text',{x:x0+8,y:y0+18,'font-size':14,'font-weight':700,fill:'#579D42'},'stable: Re s < 0');
+  el('text',{x:x1-8,y:y0+18,'font-size':14,'font-weight':700,fill:'#BF5700','text-anchor':'end'},'unstable: Re s > 0');
+  el('text',{x:x1,y:Y(0)-6,'font-size':12,fill:'#666','text-anchor':'end'},'Re s');
+  // trace of the complex pair
+  let d='',pen=false;for(let H=-1.2;H<=0.0001;H+=0.002){const rs=cubicRoots(12,21+90.1*H,H+10).filter(z=>z.im>1e-6&&z.re>=reMin&&z.re<=reMax&&z.im<=imMax);
+    if(rs.length){const z=rs[0];d+=(pen?'L':'M')+X(z.re).toFixed(1)+' '+Y(z.im).toFixed(1);pen=true;}else pen=false;}
+  el('path',{d,fill:'none',stroke:'#b0b6bd','stroke-dasharray':'4 4'});
+  el('path',{d:d.replace(/([ML])([\d.]+) ([\d.]+)/g,(m,c,x,y)=>c+x+' '+(2*Y(0)-y).toFixed(1)),fill:'none',stroke:'#b0b6bd','stroke-dasharray':'4 4'});
+  const dots=[0,1,2].map(()=>el('circle',{r:7,fill:'#333F48',stroke:'#fff','stroke-width':2}));
+  const offs=[0,1,2].map(()=>el('text',{'font-size':12,'font-weight':700,fill:'#333F48'}));
+  const hs=document.getElementById('hs'), hv=document.getElementById('hv'), ro=document.getElementById('ro'), st=document.getElementById('st');
+  const K=(s)=>katex.renderToString(s,{throwOnError:false});
+  function upd(){
+    const Hh=+hs.value, a1=21+90.1*Hh, a0=Hh+10, a2=12, rs=cubicRoots(a2,a1,a0);
+    hv.textContent=Hh.toFixed(3);
+    let nOff=0; rs.sort((p,q)=>p.re-q.re);
+    rs.forEach((z,k)=>{ const inside=z.re>=reMin&&z.re<=reMax; const cx=Math.max(x0+8,Math.min(x1-8,X(z.re)));
+      dots[k].setAttribute('cx',cx); dots[k].setAttribute('cy',Y(Math.max(-imMax,Math.min(imMax,z.im))));
+      dots[k].setAttribute('fill', z.re>0?'#BF5700':'#333F48'); dots[k].setAttribute('opacity',inside?1:.55);
+      offs[k].textContent=inside?'':(z.re<0?'← s ≈ ':'s ≈ ')+z.re.toFixed(1)+(z.re>0?' →':'');
+      offs[k].setAttribute('x',z.re<0?x0+18:x1-18); offs[k].setAttribute('text-anchor',z.re<0?'start':'end'); offs[k].setAttribute('y',Y(0)+22+(inside?0:16*(nOff++)));
+      offs[k].setAttribute('fill',z.re>0?'#BF5700':'#333F48'); });
+    const stable=a0>0&&a1>0&&a2*a1>a0;
+    ro.innerHTML=K("F''(x_*)=f''+10")+'<span>'+K((Hh+10).toFixed(2)+(Hh+10>0?'>0':'\\le 0'))+'</span>'
+      +K('\\alpha_2\\alpha_1-\\alpha_0')+'<span>'+K((a2*a1-a0).toFixed(2))+'</span>';
+    st.textContent=stable?'Hurwitz stable: AdamW converges locally':'Unstable, although x* is a strict local min of F';
+    st.style.background=stable?'#eff5eb':'#f4f2ec'; st.style.color=stable?'#3d7a2b':'#BF5700';
+  }
+  // automatic sweep: f''(x*) from 0 down to -1.2 and back, slowing near the Hurwitz threshold -0.224
+  const slide=svg.closest('.slide'), LO=-1.2, HI=0, TH=-0.224, PAUSE=1.2;
+  // time-warp so the sweep spends more time near the threshold: u in [0,1] -> value
+  // w(u)=u-A[sin(2pi(u-c))+sin(2pi c)]/(2pi): monotone (A<1), w(0)=0, w(1)=1, slowest at u=c where w(c)=(HI-TH)/(HI-LO)
+  const A=0.6, wT=(HI-TH)/(HI-LO); let c=wT; for(let k=0;k<60;k++){ c+= wT-(c-A*Math.sin(2*Math.PI*c)/(2*Math.PI)); }
+  const sweep=u=>{ const w=u-A*(Math.sin(2*Math.PI*(u-c))+Math.sin(2*Math.PI*c))/(2*Math.PI); return HI+(LO-HI)*w; };
+  let t0=null, raf=null;
+  function frame(ts){ if(!slide.classList.contains('active')){raf=null;return;}
+    if(t0===null) t0=ts; const D=9, T=2*(D+PAUSE), tt=((ts-t0)/1000)%T;
+    let u; if(tt<PAUSE) u=0; else if(tt<PAUSE+D) u=(tt-PAUSE)/D; else if(tt<2*PAUSE+D) u=1; else u=1-(tt-2*PAUSE-D)/D;
+    hs.value=sweep(u).toFixed(3); upd(); raf=requestAnimationFrame(frame); }
+  function onShow(){ if(slide.classList.contains('active')){ t0=null; if(!raf) raf=requestAnimationFrame(frame); } }
+  document.addEventListener('slidechange',onShow);
+  upd(); onShow();
+}
+
+// ---- Slide 2: animated AdamW trajectory and phase portrait ----
+// PyTorch-style AdamW (bias correction, zero moments), same run as poster/figs/hook_trajectory.pdf
+function initHook(){
+  const LAM=1,EPS=1e-3,LR=0.01,XS=0.99,C4=20,HQ=-1.2016314268112183,B1=0.9,B2=0.999,N=40000,X0=0.95;
+  const GS=-LAM*XS*EPS/(1-LAM*XS), grad=x=>4*C4*(x-XS)**3+HQ*(x-XS)+GS;
+  const X=new Float64Array(N+1), M=new Float64Array(N+1), Hh=new Float64Array(N+1);
+  {let x=X0,m=0,v=0;X[0]=x;for(let t=1;t<=N;t++){const g=grad(x);m=B1*m+(1-B1)*g;v=B2*v+(1-B2)*g*g;
+    const mh=m/(1-Math.pow(B1,t)),vh=v/(1-Math.pow(B2,t));x-=LR*(mh/(Math.sqrt(vh)+EPS)+LAM*x);X[t]=x;M[t]=m;Hh[t]=Math.sqrt(v);}}
+  const GREEN='#34A853',RED='#EA4335',REF='rgba(128,128,128,0.6)',TICK='15px KaTeX_Main, "Times New Roman", serif';
+  function setup(id,xr,yr,pad){
+    const wrap=document.getElementById(id), cv=wrap.querySelector('canvas'), R=2;
+    const W=wrap.clientWidth, H=wrap.clientHeight; cv.width=W*R; cv.height=H*R;
+    const c=cv.getContext('2d'); c.setTransform(R,0,0,R,0,0);
+    const P={W,H,c,l:pad[0],r:W-pad[1],t:pad[2],b:H-pad[3]};
+    P.X=v=>P.l+(v-xr[0])/(xr[1]-xr[0])*(P.r-P.l); P.Y=v=>P.b-(v-yr[0])/(yr[1]-yr[0])*(P.b-P.t);
+    wrap.querySelectorAll('.hlab').forEach(e=>{e.style.left=P.X(+e.dataset.x)+'px';e.style.top=P.Y(+e.dataset.y)+'px';});
+    return P;
+  }
+  function hatch(P,x0,x1,y0,y1){ const c=P.c; c.save(); c.beginPath(); c.rect(Math.min(x0,x1),Math.min(y0,y1),Math.abs(x1-x0),Math.abs(y1-y0)); c.clip();
+    c.strokeStyle=REF; c.lineWidth=1; c.beginPath(); for(let k=-P.H;k<P.W+P.H;k+=9){c.moveTo(k,P.b+5);c.lineTo(k+(P.b-P.t)+10,P.t-5);} c.stroke(); c.restore(); }
+  function axes(P,xt,yt,fx,fy){ const c=P.c; c.strokeStyle='#333'; c.lineWidth=1.2; c.beginPath(); c.moveTo(P.l,P.t); c.lineTo(P.l,P.b); c.lineTo(P.r,P.b); c.stroke();
+    c.fillStyle='#333'; c.font=TICK; c.textAlign='center'; c.textBaseline='top';
+    xt.forEach(v=>{const x=P.X(v); c.beginPath(); c.moveTo(x,P.b); c.lineTo(x,P.b+5); c.stroke(); c.fillText(fx(v),x,P.b+8);});
+    c.textAlign='right'; c.textBaseline='middle';
+    yt.forEach(v=>{const y=P.Y(v); c.beginPath(); c.moveTo(P.l-5,y); c.lineTo(P.l,y); c.stroke(); c.fillText(fy(v),P.l-8,y);}); }
+  function dash(P,x0,y0,x1,y1){ const c=P.c; c.save(); c.strokeStyle=REF; c.lineWidth=2.5; c.setLineDash([8,6]); c.beginPath(); c.moveTo(x0,y0); c.lineTo(x1,y1); c.stroke(); c.restore(); }
+  function star(c,x,y,r){ c.save(); c.fillStyle=RED; c.strokeStyle='#fff'; c.lineWidth=1.2; c.beginPath();
+    for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5, rr=k%2?r*0.45:r; c.lineTo(x+rr*Math.cos(a),y+rr*Math.sin(a));} c.closePath(); c.fill(); c.stroke(); c.restore(); }
+  function dot(c,x,y,r,fill){ c.save(); c.fillStyle=fill; c.strokeStyle='#fff'; c.lineWidth=2; c.beginPath(); c.arc(x,y,r,0,2*Math.PI); c.fill(); c.stroke(); c.restore(); }
+  let L,Rp,O;
+  function layout(){
+    L=setup('hookL',[0,N],[0.83,1.2],[58,10,6,42]);
+    Rp=setup('hookR',[0,1],[0,1],[0,0,0,0]);
+    O=setup('hookO',[0.83,1.17],[0,0.036],[62,8,6,42]); drawO();
+  }
+  // static panel: f (yellow) and the implicit objective F = f + (e/lambda) phi(lambda x) (blue dashed), defined for |x| < 1/lambda
+  function drawO(){ const P=O,c=P.c; c.clearRect(0,0,P.W,P.H);
+    const f=x=>C4*(x-XS)**4+HQ/2*(x-XS)**2+GS*(x-XS)+0.018, F=x=>f(x)+EPS/LAM*(-LAM*x-Math.log(1-LAM*x));
+    hatch(P,P.X(1.0),P.r,P.t,P.b); dash(P,P.X(XS),P.t,P.X(XS),P.b);
+    axes(P,[0.9,1.0,1.1],[0,0.01,0.02,0.03],v=>v.toFixed(1),v=>v.toFixed(2));
+    c.save(); c.beginPath(); c.rect(P.l,P.t,P.r-P.l,P.b-P.t); c.clip(); c.lineJoin='round';
+    c.strokeStyle='#FBBC05'; c.lineWidth=3; c.beginPath(); for(let k=0;k<=400;k++){const x=0.83+0.34*k/400; k?c.lineTo(P.X(x),P.Y(f(x))):c.moveTo(P.X(x),P.Y(f(x)));} c.stroke();
+    c.strokeStyle='#4285F4'; c.lineWidth=3; c.setLineDash([9,6]); c.beginPath(); for(let k=0;k<=1200;k++){const x=1-0.17*Math.pow(1e-9/0.17,k/1200); k?c.lineTo(P.X(x),P.Y(F(x))):c.moveTo(P.X(x),P.Y(F(x)));} c.stroke(); // log-spaced in 1-x: dense near the barrier
+    c.restore(); star(c,P.X(XS),P.Y(F(XS)),11);
+    // legend
+    const lx=P.l+12, ly=P.b-58; c.font='15px "Libre Franklin", Arial'; c.textBaseline='middle'; c.textAlign='left'; c.fillStyle='#333';
+    c.fillStyle='rgba(255,255,255,0.85)'; c.fillRect(lx-6,ly-14,128,50); c.fillStyle='#333';
+    c.strokeStyle='#FBBC05'; c.lineWidth=3; c.beginPath(); c.moveTo(lx,ly); c.lineTo(lx+26,ly); c.stroke();
+    c.strokeStyle='#4285F4'; c.setLineDash([7,4]); c.beginPath(); c.moveTo(lx,ly+22); c.lineTo(lx+26,ly+22); c.stroke(); c.setLineDash([]);
+    c.font='italic 18px KaTeX_Math, "Times New Roman", serif'; c.fillStyle='#333'; c.fillText('f',lx+34,ly); c.fillText('F',lx+34,ly+22);
+    c.font='14px "Libre Franklin", Arial'; c.fillText('objective',lx+50,ly); c.fillText('implicit',lx+50,ly+22); }
+  function drawL(n){ const P=L,c=P.c; c.clearRect(0,0,P.W,P.H);
+    hatch(P,P.l,P.r,P.Y(1.0),P.Y(1.2)); dash(P,P.l,P.Y(XS),P.r,P.Y(XS));
+    axes(P,[0,5e3,1e4,1.5e4,2e4,2.5e4,3e4,3.5e4,4e4],[0.85,0.9,0.95,1.0,1.05,1.1],v=>(v/1000)+'k',v=>v.toFixed(2));
+    c.save(); c.beginPath(); c.rect(P.l,P.t,P.r-P.l,P.b-P.t); c.clip();
+    c.strokeStyle=GREEN; c.lineWidth=2; c.lineJoin='round'; c.beginPath(); c.moveTo(P.X(0),P.Y(X[0]));
+    for(let k=1;k<=n;k++) c.lineTo(P.X(k),P.Y(X[k])); c.stroke(); c.restore();
+    dot(c,P.X(0),P.Y(X[0]),5,'#000'); dot(c,P.X(n),P.Y(X[n]),6.5,GREEN); }
+  // 3-D phase portrait in the ODE state (x, m, h = sqrt v); orthographic view, auto-rotating, draggable.
+  const B3={x:[0.83,1.17], m:[-0.165,0.005], h:[0,0.16]}, ASP=1.15;
+  let az=-0.85, el=0.38, dragging=false;
+  const nrm=(x,m,h)=>[(x-B3.x[0])/(B3.x[1]-B3.x[0])*2-1,(m-B3.m[0])/(B3.m[1]-B3.m[0])*2-1,((h-B3.h[0])/(B3.h[1]-B3.h[0])*2-1)*ASP];
+  function prj(P,u,v,w){ const ca=Math.cos(az),sa=Math.sin(az),ce=Math.cos(el),se=Math.sin(el);
+    const x1=u*ca-v*sa, y1=u*sa+v*ca, up=w*ce+y1*se, S=Math.min(P.W*0.25,P.H*0.255);
+    return {X:P.W*0.56+S*x1, Y:P.H*0.45-S*up, d:-y1*ce+w*se}; }
+  function drawR(n){ const P=Rp,c=P.c; c.clearRect(0,0,P.W,P.H);
+    const C=(u,v,w)=>prj(P,u,v,w), A=ASP;
+    const dU=C(1,0,0).d-C(-1,0,0).d, dV=C(0,1,0).d-C(0,-1,0).d, dW=C(0,0,A).d-C(0,0,-A).d;
+    const ub=dU>0?-1:1, vb=dV>0?-1:1, wb=dW>0?-A:A;           // back faces
+    const uf=-ub, vf=-vb;                                         // front sides
+    const quad=(pts,fill,stroke)=>{c.beginPath();pts.forEach((q,k)=>{const r=C(...q);k?c.lineTo(r.X,r.Y):c.moveTo(r.X,r.Y);});c.closePath();
+      if(fill){c.fillStyle=fill;c.fill();} if(stroke){c.strokeStyle=stroke;c.lineWidth=1;c.stroke();}};
+    const line=(p,q,col,w)=>{const a=C(...p),b=C(...q);c.strokeStyle=col;c.lineWidth=w||1;c.beginPath();c.moveTo(a.X,a.Y);c.lineTo(b.X,b.Y);c.stroke();};
+    // back panes with grid
+    const XT=[0.9,1.0,1.1], MT=[-0.15,-0.10,-0.05,0], HT=[0,0.05,0.10,0.15];
+    const xu=XT.map(v=>nrm(v,0,0)[0]), mv=MT.map(v=>nrm(0,v,0)[1]), hw=HT.map(v=>nrm(0,0,v)[2]);
+    quad([[ub,-1,-A],[ub,1,-A],[ub,1,A],[ub,-1,A]],'#f5f5f3','#c9c9c9');
+    quad([[-1,vb,-A],[1,vb,-A],[1,vb,A],[-1,vb,A]],'#f5f5f3','#c9c9c9');
+    quad([[-1,-1,wb],[1,-1,wb],[1,1,wb],[-1,1,wb]],'#f0f0ee','#c9c9c9');
+    const G='#e1e1de';
+    xu.forEach(u=>{line([u,vb,-A],[u,vb,A],G);line([u,-1,wb],[u,1,wb],G);});
+    mv.forEach(v=>{line([ub,v,-A],[ub,v,A],G);line([-1,v,wb],[1,v,wb],G);});
+    hw.forEach(w=>{line([ub,-1,w],[ub,1,w],G);line([-1,vb,w],[1,vb,w],G);});
+    // the box boundary x = 1/lambda, hatched in grey
+    const u1=nrm(1,0,0)[0], pl=[[u1,-1,-A],[u1,1,-A],[u1,1,A],[u1,-1,A]];
+    c.save(); quad(pl,'rgba(128,128,128,0.10)',REF); c.clip(); c.strokeStyle='rgba(128,128,128,0.35)'; c.lineWidth=1; c.beginPath();
+    for(let k=-P.H;k<P.W+P.H;k+=10){c.moveTo(k,P.H);c.lineTo(k+P.H,0);} c.stroke(); c.restore();
+    { const r=C(u1,vf,A); c.fillStyle='#6b6b6b'; c.font='14px "Libre Franklin", Arial'; c.textAlign='center'; c.fillText('x = 1/λ',r.X,r.Y-8); }
+    // ticks and labels on the front-bottom edges and the left vertical edge
+    const ctr=C(0,0,0), lab=(r,txt,off,font,col)=>{const dx=r.X-ctr.X,dy=r.Y-ctr.Y,L=Math.hypot(dx,dy)||1;
+      c.font=font; c.fillStyle=col||'#333'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(txt,r.X+dx/L*off,r.Y+dy/L*off);};
+    const wlo=-A;
+    XT.forEach((v,k)=>lab(C(xu[k],vf,wlo),v.toFixed(1),16,TICK));
+    MT.forEach((v,k)=>lab(C(uf,mv[k],wlo),v.toFixed(2),20,TICK));
+    const cs=[[-1,-1],[-1,1],[1,-1],[1,1]].map(q=>({q,r:C(q[0],q[1],0)})).sort((p,q)=>p.r.X-q.r.X)[0].q;
+    HT.forEach((v,k)=>{const r=C(cs[0],cs[1],hw[k]); c.font=TICK; c.fillStyle='#333'; c.textAlign='right'; c.textBaseline='middle'; c.fillText(v.toFixed(2),r.X-8,r.Y);});
+    const MF='italic 20px KaTeX_Math, "Times New Roman", serif';
+    lab(C(0,vf,wlo),'x',42,MF); lab(C(uf,0,wlo),'m',50,MF);
+    { const r=C(cs[0],cs[1],0); c.font=MF; c.fillStyle='#333'; c.textAlign='right'; c.fillText('h',r.X-48,r.Y); }
+    // trajectory: faint full history, strong recent trail
+    c.save(); c.lineJoin='round';
+    const pt=k=>{const q=nrm(X[k],M[k],Hh[k]);return C(q[0],q[1],q[2]);};
+    const TR=4000, s0=Math.max(0,n-TR);
+    c.strokeStyle='rgba(52,168,83,0.38)'; c.lineWidth=1.3; c.beginPath(); let r0=pt(0); c.moveTo(r0.X,r0.Y);
+    for(let k=1;k<=s0;k+=2){const r=pt(k);c.lineTo(r.X,r.Y);} c.stroke();
+    for(let seg=0;seg<5;seg++){ const a=s0+Math.floor(seg*(n-s0)/5), b=s0+Math.floor((seg+1)*(n-s0)/5); if(b<=a) continue;
+      c.strokeStyle='rgba(52,168,83,'+(0.35+0.65*(seg+1)/5)+')'; c.lineWidth=2.4; c.beginPath(); let r=pt(a); c.moveTo(r.X,r.Y);
+      for(let k=a+1;k<=b;k++){r=pt(k);c.lineTo(r.X,r.Y);} c.stroke(); }
+    c.restore();
+    const st=C(...nrm(X0,0,0)), eq=C(...nrm(XS,GS,Math.abs(GS))), cur=pt(n);
+    dot(c,st.X,st.Y,5,'#000'); star(c,eq.X,eq.Y,11); dot(c,cur.X,cur.Y,6.5,GREEN); }
+  const nEl=document.getElementById('hkN'), playB=document.getElementById('hkPlay'), slide=document.getElementById('hook');
+  let n=0, playing=false, sps=2500, last=null, raf=null;
+  function draw(){ const k=Math.round(n); drawL(k); drawR(k);
+    nEl.innerHTML='n = '+k.toLocaleString('en-US')+' &nbsp; x<sub>n</sub> = '+X[k].toFixed(3); }
+  function tick(ts){ if(!playing){raf=null;return;} if(last!==null){ const dt=(ts-last)/1000; n=Math.min(N,n+sps*dt); if(!dragging) az+=0.12*dt; } last=ts; draw();
+    if(n>=N){playing=false; playB.textContent='▶'; raf=null; return;} raf=requestAnimationFrame(tick); }
+  function play(){ if(n>=N) n=0; playing=true; last=null; playB.textContent='❚❚'; if(!raf) raf=requestAnimationFrame(tick); }
+  function pause(){ playing=false; playB.textContent='▶'; }
+  playB.onclick=()=>playing?pause():play();
+  document.getElementById('hkRestart').onclick=()=>{n=0;draw();play();};
+  document.querySelectorAll('.hook-ctrl .spd button').forEach(b=>b.onclick=()=>{sps=+b.dataset.s;
+    document.querySelectorAll('.hook-ctrl .spd button').forEach(q=>q.classList.toggle('on',q===b));});
+  { const cv=document.querySelector('#hookR canvas'); let px=0,py=0;
+    cv.addEventListener('pointerdown',e=>{dragging=true;px=e.clientX;py=e.clientY;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';});
+    cv.addEventListener('pointermove',e=>{ if(!dragging) return; az+=(e.clientX-px)*0.008; el=Math.max(-0.2,Math.min(1.45,el+(e.clientY-py)*0.006));
+      px=e.clientX; py=e.clientY; if(!playing) drawR(Math.round(n)); });
+    const up=()=>{dragging=false;cv.style.cursor='grab';}; cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up); }
+  function onShow(){ if(slide.classList.contains('active')){ layout(); draw(); play(); } else pause(); }
+  document.addEventListener('slidechange',onShow);
+  // In print (PDF export) show the whole run.
+  addEventListener('beforeprint',()=>{pause(); slide.style.display='flex'; layout(); n=N; draw(); slide.style.display='';});
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(()=>{ if(slide.classList.contains('active')){layout();draw();} });
+  if(slide.classList.contains('active')) onShow(); else { pause(); }
+}
+
+// ---- Slide 3: three examples of f and the implicit objective F = f + (e/lambda) sum phi(lambda x) ----
+function initObjEx(){
+  const LAM=1, E=0.1, phi=u=>{u=Math.abs(u);return -u-Math.log(1-u);};
+  const EX=[
+    {id:'ox1', f:x=>(x-0.5)**2, xr:[-1.25,1.25], yr:[-0.15,2.4], yt:[0,1,2], fmin:[0.5]},
+    {id:'ox2', f:x=>-x, xr:[-1.25,1.25], yr:[-1.35,1.35], yt:[-1,0,1], fmin:[]},
+    {id:'ox3', f:x=>(x+0.5)**2*(x-1.5)**2, xr:[-1.25,1.7], yr:[-0.15,2.4], yt:[0,1,2], fmin:[-0.5,1.5]},
+  ];
+  const REF='rgba(128,128,128,0.6)', TICK='14px KaTeX_Main, "Times New Roman", serif';
+  function draw(ex){
+    const wrap=document.getElementById(ex.id), cv=wrap.querySelector('canvas'), R=2, W=wrap.clientWidth, H=wrap.clientHeight;
+    if(!W) return; cv.width=W*R; cv.height=H*R; const c=cv.getContext('2d'); c.setTransform(R,0,0,R,0,0);
+    const l=44,r=W-8,t=8,b=H-26, X=v=>l+(v-ex.xr[0])/(ex.xr[1]-ex.xr[0])*(r-l), Y=v=>b-(v-ex.yr[0])/(ex.yr[1]-ex.yr[0])*(b-t);
+    const F=x=>ex.f(x)+E/LAM*phi(LAM*x);
+    // infeasible region |x| > 1/lambda, hatched grey
+    c.save(); c.beginPath(); c.rect(l,t,X(-1/LAM)-l,b-t); c.rect(X(1/LAM),t,r-X(1/LAM),b-t); c.clip();
+    c.strokeStyle=REF; c.lineWidth=1; c.beginPath(); for(let k=-H;k<W+H;k+=8){c.moveTo(k,b);c.lineTo(k+(b-t),t);} c.stroke(); c.restore();
+    // axes
+    c.strokeStyle='#333'; c.lineWidth=1.2; c.beginPath(); c.moveTo(l,t); c.lineTo(l,b); c.lineTo(r,b); c.stroke();
+    c.fillStyle='#333'; c.font=TICK; c.textAlign='center'; c.textBaseline='top';
+    [-1,0,1].forEach(v=>{const x=X(v); c.beginPath(); c.moveTo(x,b); c.lineTo(x,b+4); c.stroke(); c.fillText(String(v),x,b+6);});
+    c.textAlign='right'; c.textBaseline='middle';
+    ex.yt.forEach(v=>{const y=Y(v); c.beginPath(); c.moveTo(l-4,y); c.lineTo(l,y); c.stroke(); c.fillText(String(v),l-7,y);});
+    c.font='italic 17px KaTeX_Math, "Times New Roman", serif'; c.textAlign='left'; c.textBaseline='top'; c.fillText('x',r-10,b+4);
+    // curves
+    c.save(); c.beginPath(); c.rect(l,t,r-l,b-t); c.clip(); c.lineJoin='round';
+    c.strokeStyle='#FBBC05'; c.lineWidth=3; c.beginPath();
+    for(let k=0;k<=500;k++){const x=ex.xr[0]+(ex.xr[1]-ex.xr[0])*k/500; k?c.lineTo(X(x),Y(ex.f(x))):c.moveTo(X(x),Y(ex.f(x)));} c.stroke();
+    // F on |x| < 1/lambda, sampled log-densely toward both barriers
+    const pts=[]; for(let k=0;k<=900;k++){const d=Math.pow(1e-7,k/900); pts.push(-(1-d)/LAM);} pts.reverse();
+    const xs=pts.slice().reverse().map(x=>-x).concat(pts).sort((p,q)=>p-q);
+    c.strokeStyle='#4285F4'; c.lineWidth=3; c.setLineDash([8,5]); c.beginPath();
+    xs.forEach((x,k)=>{const y=Math.max(ex.yr[0]-1,Math.min(ex.yr[1]+1,F(x))); k?c.lineTo(X(x),Y(y)):c.moveTo(X(x),Y(y));}); c.stroke(); c.restore();
+    // minima of f (open yellow circles) and strict local minima of F (red stars), found by sign change of F'
+    const h=1e-7, dF=x=>(F(x+h)-F(x-h))/(2*h); let px=-0.99999/LAM, pd=dF(px);
+    for(let k=1;k<=20000;k++){ const x=-0.99999/LAM+1.99998/LAM*k/20000, d=dF(x);
+      if(pd<0&&d>=0){ let a=px,bb=x; for(let it=0;it<50;it++){const m=(a+bb)/2; dF(m)<0?a=m:bb=m;} const xm=(a+bb)/2;
+        const sx=X(xm), sy=Y(F(xm)); c.save(); c.fillStyle='#EA4335'; c.strokeStyle='#fff'; c.lineWidth=1.2; c.beginPath();
+        for(let q=0;q<10;q++){const ang=-Math.PI/2+q*Math.PI/5, rr=q%2?4.5:10; c.lineTo(sx+rr*Math.cos(ang),sy+rr*Math.sin(ang));} c.closePath(); c.fill(); c.stroke(); c.restore(); }
+      px=x; pd=d; }
+    ex.fmin.forEach(x=>{c.beginPath(); c.arc(X(x),Y(ex.f(x)),6,0,2*Math.PI); c.strokeStyle='#FBBC05'; c.lineWidth=2.5; c.stroke();});
+  }
+  const slide=document.getElementById('ox1').closest('.slide');
+  const redraw=()=>{ if(slide.classList.contains('active')) EX.forEach(draw); };
+  document.addEventListener('slidechange',redraw);
+  addEventListener('beforeprint',()=>{ slide.style.display='flex'; EX.forEach(draw); slide.style.display=''; });
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(redraw);
+  redraw();
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  const go=()=>{ if(!window.renderMathInElement||!window.katex) return setTimeout(go,50);
+    renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false});
+    initRL(); initHook(); initObjEx(); };
+  go();
+});
+</script>
+</body>
+</html>
